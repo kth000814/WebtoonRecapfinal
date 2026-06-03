@@ -10,6 +10,8 @@ interface AuthContextType {
   signup: (email: string, password: string, extra: { age: number; gender: string; privacyAge: boolean; privacyGender: boolean }) => boolean;
   logout: () => void;
   setNickname: (nickname: string) => void;
+  setProfileImage: (image: string) => void;
+  setPrivacyProfile: (isPublic: boolean) => void;
   needsNickname: boolean;
 }
 
@@ -23,7 +25,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const savedUser = localStorage.getItem('webtoon-recap-user');
     if (savedUser) {
-      const parsed = JSON.parse(savedUser);
+      let parsed = JSON.parse(savedUser);
+      // 이전 예시 통계 수치가 남아 있는 경우(팔로워 42 또는 웹툰러버 닉네임) 초기화
+      if (parsed.followers === 42 || parsed.nickname === '웹툰러버') {
+        parsed = {
+          ...parsed,
+          followers: 0,
+          following: 0,
+          completedWorks: 0,
+          readingWorks: 0,
+          totalEpisodesRead: 0,
+          topGenres: [],
+        };
+        localStorage.setItem('webtoon-recap-user', JSON.stringify(parsed));
+        // 최근 읽은 기록도 함께 초기화
+        localStorage.removeItem('webtoon_reading_history');
+      }
       setUser(parsed);
       setIsLoggedIn(true);
     }
@@ -84,8 +101,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const setProfileImage = (profileImage: string) => {
+    if (user) {
+      const updated = { ...user, profileImage };
+      setUser(updated);
+      localStorage.setItem('webtoon-recap-user', JSON.stringify(updated));
+    }
+  };
+
+  const setPrivacyProfile = (isPublic: boolean) => {
+    if (user) {
+      const updated = { ...user, privacyProfile: isPublic };
+      setUser(updated);
+      localStorage.setItem('webtoon-recap-user', JSON.stringify(updated));
+    }
+  };
+
   return (
-    <AuthContext.Provider value={{ user, isLoggedIn, login, signup, logout, setNickname, needsNickname }}>
+    <AuthContext.Provider value={{ user, isLoggedIn, login, signup, logout, setNickname, setProfileImage, setPrivacyProfile, needsNickname }}>
       {children}
     </AuthContext.Provider>
   );

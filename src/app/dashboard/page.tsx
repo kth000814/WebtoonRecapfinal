@@ -10,6 +10,8 @@ import { useAuth } from '@/context/AuthContext';
 import { mockUser } from '@/lib/mock-data';
 import { getReadingHistory, deleteReadingRecord, ReadingRecord } from '@/lib/reading-history';
 import { getAdminCatalog, AdminWebtoon } from '@/lib/admin-webtoons';
+import { getFavoriteIds, toggleFavorite } from '@/lib/favorite';
+import { seedExampleReadingHistory } from '@/lib/seed-recap';
 
 const STATUS_COLOR: Record<AdminWebtoon['status'], string> = {
   '연재중': 'bg-green-500/80',
@@ -25,13 +27,26 @@ export default function DashboardPage() {
   const [catalog, setCatalog] = useState<AdminWebtoon[]>([]);
   const [selectedGenre, setSelectedGenre] = useState<string>('전체');
   const [selectedWebtoon, setSelectedWebtoon] = useState<AdminWebtoon | null>(null);
+  const [favorites, setFavorites] = useState<string[]>([]);
 
   const profileUser = user || mockUser;
 
   useEffect(() => {
-    setReadingHistory(getReadingHistory());
+    let history = getReadingHistory();
+    if (history.length === 0) {
+      seedExampleReadingHistory();
+      history = getReadingHistory(); // 다시 불러오기
+    }
+    setReadingHistory(history);
     setCatalog(getAdminCatalog());
+    setFavorites(getFavoriteIds());
   }, []);
+
+  const handleToggleFavorite = (e: React.MouseEvent, webtoonId: string) => {
+    e.stopPropagation();
+    toggleFavorite(webtoonId);
+    setFavorites(getFavoriteIds());
+  };
 
   const handleRecordAdded = (record: ReadingRecord) => {
     setReadingHistory(getReadingHistory());
@@ -52,7 +67,11 @@ export default function DashboardPage() {
   // 장르 + 검색어 필터
   const filteredCatalog = useMemo(() => {
     return catalog.filter((w) => {
-      const matchGenre = selectedGenre === '전체' || w.genres.includes(selectedGenre);
+      let matchGenre = false;
+      if (selectedGenre === '전체') matchGenre = true;
+      else if (selectedGenre === '⭐ 즐겨찾기') matchGenre = favorites.includes(w.id);
+      else matchGenre = w.genres.includes(selectedGenre);
+
       const matchSearch =
         !searchQuery ||
         w.title.includes(searchQuery) ||
@@ -60,7 +79,7 @@ export default function DashboardPage() {
         w.genres.some((g) => g.includes(searchQuery));
       return matchGenre && matchSearch;
     });
-  }, [catalog, selectedGenre, searchQuery]);
+  }, [catalog, selectedGenre, searchQuery, favorites]);
 
   const filteredHistory = searchQuery
     ? readingHistory.filter(
@@ -71,6 +90,42 @@ export default function DashboardPage() {
   const uniqueTitles = new Set(readingHistory.map((r) => r.titleId)).size;
   const totalEpisodes = readingHistory.length;
 
+  // 맞춤 추천 로직 (가장 많이 읽은 장르 기반)
+  const { topGenre, recommendedWebtoons } = useMemo(() => {
+    if (catalog.length === 0) return { topGenre: '', recommendedWebtoons: [] };
+
+    const genreCounts: Record<string, number> = {};
+    readingHistory.forEach((r) => {
+      const w = catalog.find((cw) => cw.id === r.titleId);
+      if (w && w.genres) {
+        w.genres.forEach((g) => {
+          genreCounts[g] = (genreCounts[g] || 0) + 1;
+        });
+      }
+    });
+
+    let bestGenre = '';
+    let maxCount = 0;
+    Object.entries(genreCounts).forEach(([g, c]) => {
+      if (c > maxCount) {
+        maxCount = c;
+        bestGenre = g;
+      }
+    });
+
+    // 기록이 없거나 매칭 장르가 없으면 카탈로그의 인기 장르(임의) 선택
+    if (!bestGenre) {
+      bestGenre = catalog[0]?.genres[0] || '판타지';
+    }
+
+    const recs = catalog
+      .filter((w) => w.genres.includes(bestGenre))
+      .sort(() => 0.5 - Math.random()) // 간단한 랜덤 셔플
+      .slice(0, 6);
+
+    return { topGenre: bestGenre, recommendedWebtoons: recs };
+  }, [catalog, readingHistory]);
+
   // 매달 1일 여부
   const today = new Date();
   const isFirstOfMonth = today.getDate() === 1;
@@ -78,11 +133,11 @@ export default function DashboardPage() {
   const prevMonthLabel = `${prevMonth.getFullYear()}년 ${prevMonth.getMonth() + 1}월`;
 
   return (
-    <div className="min-h-screen bg-bg-primary">
+    <div className="min-h-screen bg-bg-primary flex flex-col">
       <Navbar />
 
-      <main className="pt-32 pb-12 px-8 max-w-7xl mx-auto">
-
+      <main className="flex-1 mt-24 mb-12 mx-4 sm:mx-8 lg:mx-auto max-w-7xl w-full p-6 sm:p-10 bg-surface/30 backdrop-blur-md border border-border-custom rounded-[2.5rem] shadow-2xl relative z-10">
+        
         {/* 🗓 매달 1일 리캡 배너 */}
         {isFirstOfMonth && (
           <div className="mb-8 animate-fade-in-up">
@@ -198,6 +253,19 @@ export default function DashboardPage() {
 
             {/* 장르 필터 탭 */}
             <div className="flex gap-2 flex-wrap mb-6">
+              <button
+                onClick={() => setSelectedGenre('⭐ 즐겨찾기')}
+                className={`flex items-center gap-1.5 px-3.5 py-1.5 text-sm rounded-full border transition-all duration-200 cursor-pointer font-bold
+                  ${selectedGenre === '⭐ 즐겨찾기'
+                    ? 'bg-accent-pink/20 text-accent-pink border-accent-pink/50 shadow-[0_0_15px_rgba(236,72,153,0.3)]'
+                    : 'bg-surface border-border-custom text-text-muted hover:border-accent-pink/40 hover:text-accent-pink'
+                  }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill={selectedGenre === '⭐ 즐겨찾기' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2">
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+                즐겨찾기
+              </button>
               {availableGenres.map((genre) => (
                 <button
                   key={genre}
@@ -257,6 +325,20 @@ export default function DashboardPage() {
                           {w.platform}
                         </span>
                       </div>
+                      {/* 즐겨찾기 버튼 */}
+                      <button
+                        onClick={(e) => handleToggleFavorite(e, w.id)}
+                        className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white hover:bg-black/60 hover:scale-110 transition-all cursor-pointer z-10"
+                      >
+                        <svg
+                          width="16" height="16" viewBox="0 0 24 24"
+                          fill={favorites.includes(w.id) ? '#EC4899' : 'none'}
+                          stroke={favorites.includes(w.id) ? '#EC4899' : 'currentColor'}
+                          strokeWidth="2"
+                        >
+                          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                        </svg>
+                      </button>
                     </div>
                     {/* 하단 정보 */}
                     <div className="bg-bg-card border border-t-0 border-border-custom rounded-b-2xl p-2.5">
@@ -274,89 +356,155 @@ export default function DashboardPage() {
           </section>
         )}
 
-        {/* ── 최근 읽은 기록 ── */}
-        <section className="animate-fade-in-up" style={{ animationDelay: '0.25s' }}>
-          <div className="flex items-center justify-between mb-5">
-            <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
-              <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-accent-purple to-accent-blue" />
-              최근 읽은 기록
-              {readingHistory.length > 0 && (
-                <span className="ml-1 px-2 py-0.5 text-xs font-bold rounded-full bg-accent-purple/20 text-accent-purple">
-                  {readingHistory.length}
-                </span>
-              )}
-            </h2>
-            {readingHistory.length > 0 && (
-              <p className="text-xs text-text-muted">URL 붙여넣기로 기록된 에피소드</p>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
+          {/* ── 좌측: 맞춤 장르 추천 ── */}
+          <div className="lg:col-span-2">
+            {recommendedWebtoons.length > 0 && (
+              <section className="animate-fade-in-up h-full flex flex-col" style={{ animationDelay: '0.2s' }}>
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
+                    <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-yellow-400 to-accent-pink" />
+                    💖 맞춤 추천: <span className="text-accent-pink">{topGenre}</span> 웹툰
+                  </h2>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {recommendedWebtoons.map((w) => (
+                    <div
+                      key={`rec-${w.id}`}
+                      className="rounded-2xl overflow-hidden cursor-pointer group hover:scale-[1.02] transition-transform duration-300 shadow-sm hover:shadow-lg"
+                      onClick={() => setSelectedWebtoon(w)}
+                    >
+                      <div className="aspect-[3/4] relative" style={{ background: w.coverGradient }}>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-white">
+                          <div className="w-14 h-14 mb-2 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                            </svg>
+                          </div>
+                          <span className="text-xs font-bold text-center drop-shadow-lg leading-tight">{w.title}</span>
+                        </div>
+                        {/* 연재상황 */}
+                        <div className="absolute top-2 right-2">
+                          <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full text-white ${STATUS_COLOR[w.status]}`}>
+                            {w.status}
+                          </span>
+                        </div>
+                        {/* 플랫폼 */}
+                        <div className="absolute top-2 left-2">
+                          <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-black/40 text-white backdrop-blur-sm">
+                            {w.platform}
+                          </span>
+                        </div>
+                        {/* 즐겨찾기 버튼 */}
+                        <button
+                          onClick={(e) => handleToggleFavorite(e, w.id)}
+                          className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white hover:bg-black/60 hover:scale-110 transition-all cursor-pointer z-10"
+                        >
+                          <svg
+                            width="16" height="16" viewBox="0 0 24 24"
+                            fill={favorites.includes(w.id) ? '#EC4899' : 'none'}
+                            stroke={favorites.includes(w.id) ? '#EC4899' : 'currentColor'}
+                            strokeWidth="2"
+                          >
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                          </svg>
+                        </button>
+                      </div>
+                      {/* 하단 정보 */}
+                      <div className="bg-bg-card border border-t-0 border-border-custom rounded-b-2xl p-2.5">
+                        <h3 className="text-xs font-bold text-text-primary truncate">{w.title}</h3>
+                        <p className="text-[10px] text-text-muted mt-0.5 truncate">{w.author}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             )}
           </div>
 
-          {filteredHistory.length > 0 ? (
-            <div className="space-y-3 stagger-children">
-              {filteredHistory.slice(0, 10).map((record) => (
-                <div
-                  key={record.id}
-                  className="group flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-surface border border-border-custom hover:border-accent-purple/30 transition-all duration-300"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-[#03C75A]/15 flex items-center justify-center flex-shrink-0">
-                    <div className="w-6 h-6 rounded bg-[#03C75A] flex items-center justify-center">
-                      <span className="text-white font-bold text-xs leading-none">N</span>
-                    </div>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <p className="font-semibold text-text-primary truncate">{record.title}</p>
-                      <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-accent-blue/15 text-accent-blue flex-shrink-0">
-                        {record.episodeNo}화
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-3 mt-0.5">
-                      <p className="text-xs text-text-muted">{record.platform}</p>
-                      <span className="text-text-muted/40 text-xs">•</span>
-                      <p className="text-xs text-text-muted">
-                        {new Date(record.readAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <a href={record.url} target="_blank" rel="noopener noreferrer"
-                      className="w-8 h-8 rounded-lg bg-accent-blue/10 flex items-center justify-center text-accent-blue hover:bg-accent-blue/20 transition-colors" title="웹툰 열기">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
-                        <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
-                      </svg>
-                    </a>
-                    <button onClick={() => handleDeleteRecord(record.id)}
-                      className="w-8 h-8 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer" title="기록 삭제">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4h6v2" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div
-              className="flex flex-col items-center justify-center py-14 rounded-2xl border border-dashed border-border-custom cursor-pointer hover:border-accent-purple/40 hover:bg-accent-purple/5 transition-all duration-300 group"
-              onClick={() => setShowAddModal(true)}
-            >
-              <div className="w-14 h-14 rounded-2xl bg-accent-purple/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent-purple">
-                  <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
-                  <line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" />
-                </svg>
+          {/* ── 우측: 최근 읽은 기록 ── */}
+          <div className="lg:col-span-1 border-t lg:border-t-0 pt-8 lg:pt-0 lg:border-l border-border-custom/50 lg:pl-8">
+            <section className="animate-fade-in-up h-full flex flex-col" style={{ animationDelay: '0.25s' }}>
+              <div className="flex items-center justify-between mb-5">
+                <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
+                  <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-accent-purple to-accent-blue" />
+                  최근 읽은 기록
+                  {readingHistory.length > 0 && (
+                    <span className="ml-1 px-2 py-0.5 text-xs font-bold rounded-full bg-accent-purple/20 text-accent-purple">
+                      {readingHistory.length}
+                    </span>
+                  )}
+                </h2>
               </div>
-              <p className="text-text-primary font-semibold mb-1">아직 기록이 없습니다</p>
-              <p className="text-sm text-text-muted mb-4 text-center px-4">
-                네이버 웹툰 URL을 붙여넣어<br />읽기 기록을 시작해보세요
-              </p>
-              <span className="px-4 py-2 rounded-xl bg-accent-purple/15 text-accent-purple text-sm font-semibold group-hover:bg-accent-purple/25 transition-colors">
-                + 기록 추가하기
-              </span>
-            </div>
-          )}
-        </section>
+
+              {filteredHistory.length > 0 ? (
+                <div className="space-y-3 stagger-children overflow-y-auto pr-2" style={{ maxHeight: '600px' }}>
+                  {filteredHistory.slice(0, 10).map((record) => (
+                    <div
+                      key={record.id}
+                      className="group flex items-center gap-4 px-4 py-3.5 rounded-2xl bg-surface border border-border-custom hover:border-accent-purple/30 transition-all duration-300"
+                    >
+                      <div className="w-10 h-10 rounded-xl bg-[#03C75A]/15 flex items-center justify-center flex-shrink-0">
+                        <div className="w-6 h-6 rounded bg-[#03C75A] flex items-center justify-center">
+                          <span className="text-white font-bold text-xs leading-none">N</span>
+                        </div>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-text-primary truncate">{record.title}</p>
+                          <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-accent-blue/15 text-accent-blue flex-shrink-0">
+                            {record.episodeNo}화
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-3 mt-0.5">
+                          <p className="text-xs text-text-muted">{record.platform}</p>
+                          <span className="text-text-muted/40 text-xs">•</span>
+                          <p className="text-xs text-text-muted truncate">
+                            {new Date(record.readAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <a href={record.url} target="_blank" rel="noopener noreferrer"
+                          className="w-7 h-7 rounded-lg bg-accent-blue/10 flex items-center justify-center text-accent-blue hover:bg-accent-blue/20 transition-colors" title="웹툰 열기">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                            <polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" />
+                          </svg>
+                        </a>
+                        <button onClick={() => handleDeleteRecord(record.id)}
+                          className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer" title="기록 삭제">
+                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /><path d="M9 6V4h6v2" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  className="flex-1 flex flex-col items-center justify-center py-14 rounded-2xl border border-dashed border-border-custom cursor-pointer hover:border-accent-purple/40 hover:bg-accent-purple/5 transition-all duration-300 group"
+                  onClick={() => setShowAddModal(true)}
+                >
+                  <div className="w-14 h-14 rounded-2xl bg-accent-purple/10 flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent-purple">
+                      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                      <line x1="12" y1="8" x2="12" y2="16" /><line x1="8" y1="12" x2="16" y2="12" />
+                    </svg>
+                  </div>
+                  <p className="text-text-primary font-semibold mb-1">아직 기록이 없습니다</p>
+                  <p className="text-sm text-text-muted mb-4 text-center px-4">
+                    네이버 웹툰 URL을 붙여넣어<br />읽기 기록을 시작해보세요
+                  </p>
+                  <span className="px-4 py-2 rounded-xl bg-accent-purple/15 text-accent-purple text-sm font-semibold group-hover:bg-accent-purple/25 transition-colors">
+                    + 기록 추가하기
+                  </span>
+                </div>
+              )}
+            </section>
+          </div>
+        </div>
       </main>
 
       {/* 웹툰 상세 모달 */}
@@ -383,6 +531,21 @@ export default function DashboardPage() {
                 </span>
                 <span className="px-2.5 py-1 text-xs rounded-full bg-black/40 text-white backdrop-blur-sm">{selectedWebtoon.platform}</span>
               </div>
+              {/* 모달 내 즐겨찾기 토글 버튼 */}
+              <button
+                onClick={(e) => handleToggleFavorite(e, selectedWebtoon.id)}
+                className="absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-black/40 backdrop-blur-sm flex items-center gap-1.5 text-xs font-bold text-white hover:bg-black/60 transition-colors cursor-pointer border border-white/10"
+              >
+                <svg
+                  width="14" height="14" viewBox="0 0 24 24"
+                  fill={favorites.includes(selectedWebtoon.id) ? '#EC4899' : 'none'}
+                  stroke={favorites.includes(selectedWebtoon.id) ? '#EC4899' : 'currentColor'}
+                  strokeWidth="2.5"
+                >
+                  <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                </svg>
+                {favorites.includes(selectedWebtoon.id) ? '즐겨찾기 됨' : '즐겨찾기'}
+              </button>
             </div>
             {/* 내용 */}
             <div className="p-6">

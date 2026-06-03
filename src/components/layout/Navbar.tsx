@@ -1,8 +1,6 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
-import { useAuth } from '@/context/AuthContext';
 
 export default function Navbar() {
   const { user, isLoggedIn, logout } = useAuth();
@@ -31,6 +29,9 @@ export default function Navbar() {
               </Link>
               <Link href="/recap" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
                 월간 리캡
+              </Link>
+              <Link href="/discover" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
+                유저 탐색
               </Link>
               <Link href="/profile" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
                 프로필

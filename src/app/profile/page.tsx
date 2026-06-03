@@ -1,25 +1,97 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import Card from '@/components/ui/Card';
 import Badge, { getGenreVariant } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
-import { mockUser, mockViewRecords, mockLikeRecords, mockCommentRecords } from '@/lib/mock-data';
+import { mockUser, mockOtherUsers, mockLikeRecords, mockCommentRecords } from '@/lib/mock-data';
 import { isAdminAuthenticated } from '@/lib/admin-webtoons';
+import { getFollowingCount, getFollowedUserIds } from '@/lib/follow';
+import { getReadingHistory, ReadingRecord } from '@/lib/reading-history';
 
 type TabKey = 'view' | 'like' | 'comment';
 
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, setNickname, setProfileImage, setPrivacyProfile } = useAuth();
+  const [followingCount, setFollowingCount] = useState(0);
   const [activeTab, setActiveTab] = useState<TabKey>('view');
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isEditingNickname, setIsEditingNickname] = useState(false);
+  const [nicknameInput, setNicknameInput] = useState('');
+  const [viewRecords, setViewRecords] = useState<ReadingRecord[]>([]);
+  // 팔로워/팔로잉 모달 상태
+  const [followModal, setFollowModal] = useState<'followers' | 'following' | null>(null);
+  const [followingUserIds, setFollowingUserIds] = useState<string[]>([]);
 
   useEffect(() => {
+    setFollowingCount(getFollowingCount());
     setIsAdmin(isAdminAuthenticated());
+    setFollowingUserIds(getFollowedUserIds());
+    const records = getReadingHistory();
+    // 최신 순 정렬
+    records.sort((a, b) => new Date(b.readAt).getTime() - new Date(a.readAt).getTime());
+    setViewRecords(records);
   }, []);
 
   const profileUser = user || mockUser;
+
+  useEffect(() => {
+    if (profileUser.nickname) {
+      setNicknameInput(profileUser.nickname);
+    }
+  }, [profileUser.nickname]);
+
+  const handleSaveNickname = () => {
+    const trimmed = nicknameInput.trim();
+    if (!trimmed) return;
+    setNickname(trimmed);
+    setIsEditingNickname(false);
+  };
+
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result !== 'string') return;
+
+      // 이미지 압축 및 해상도 조절 (Local Storage 용량 초과 방지)
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const MAX_WIDTH = 256;
+        const MAX_HEIGHT = 256;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height) {
+          if (width > MAX_WIDTH) {
+            height *= MAX_WIDTH / width;
+            width = MAX_WIDTH;
+          }
+        } else {
+          if (height > MAX_HEIGHT) {
+            width *= MAX_HEIGHT / height;
+            height = MAX_HEIGHT;
+          }
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          setProfileImage(compressedDataUrl);
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
 
   const tabs: { key: TabKey; label: string; icon: React.ReactNode }[] = [
     {
@@ -70,36 +142,100 @@ export default function ProfilePage() {
           <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5 -mt-16 sm:-mt-12 px-4 sm:px-8">
             {/* Avatar */}
             <div className="relative group">
-              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-accent-purple to-accent-pink flex items-center justify-center text-4xl sm:text-5xl font-bold text-white border-4 border-bg-primary shadow-[0_0_30px_rgba(139,92,246,0.3)] transition-all duration-300 group-hover:shadow-[0_0_50px_rgba(139,92,246,0.5)]">
-                {profileUser.nickname?.charAt(0) || '?'}
+              <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-gradient-to-br from-accent-purple to-accent-pink flex items-center justify-center text-4xl sm:text-5xl font-bold text-white border-4 border-bg-primary shadow-[0_0_30px_rgba(139,92,246,0.3)] transition-all duration-300 group-hover:shadow-[0_0_50px_rgba(139,92,246,0.5)] overflow-hidden">
+                {profileUser.profileImage ? (
+                  <img src={profileUser.profileImage} alt="Profile" className="w-full h-full object-cover" />
+                ) : (
+                  profileUser.nickname?.charAt(0) || '?'
+                )}
               </div>
-              <button className="absolute bottom-1 right-1 w-8 h-8 rounded-lg bg-surface border border-border-custom flex items-center justify-center text-text-muted hover:text-accent-purple hover:border-accent-purple/50 transition-all cursor-pointer">
+              <label className="absolute bottom-1 right-1 w-8 h-8 rounded-lg bg-surface border border-border-custom flex items-center justify-center text-text-muted hover:text-accent-purple hover:border-accent-purple/50 transition-all cursor-pointer shadow-md" title="프로필 사진 수정">
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                   <circle cx="12" cy="13" r="4" />
                 </svg>
-              </button>
+              </label>
             </div>
 
             {/* Name and stats */}
             <div className="flex-1 pb-2">
               <div className="flex items-center gap-3 mb-1">
-                <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">
-                  {profileUser.nickname || '닉네임 없음'}
-                </h1>
-                <button className="p-1.5 rounded-lg text-text-muted hover:text-accent-purple hover:bg-surface transition-all cursor-pointer">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
-                  </svg>
-                </button>
+                {isEditingNickname ? (
+                  <div className="flex items-center gap-2 max-w-xs sm:max-w-md w-full">
+                    <input
+                      type="text"
+                      value={nicknameInput}
+                      onChange={(e) => setNicknameInput(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl bg-surface border border-accent-purple/50 focus:border-accent-purple focus:outline-none text-text-primary text-xl font-bold w-full"
+                      placeholder="닉네임 입력..."
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleSaveNickname();
+                        if (e.key === 'Escape') {
+                          setNicknameInput(profileUser.nickname || '');
+                          setIsEditingNickname(false);
+                        }
+                      }}
+                    />
+                    <button
+                      onClick={handleSaveNickname}
+                      className="p-2 rounded-lg bg-accent-purple/10 text-accent-purple hover:bg-accent-purple/20 transition-all cursor-pointer flex-shrink-0"
+                      title="저장"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setNicknameInput(profileUser.nickname || '');
+                        setIsEditingNickname(false);
+                      }}
+                      className="p-2 rounded-lg bg-surface border border-border-custom text-text-muted hover:text-text-primary transition-all cursor-pointer flex-shrink-0"
+                      title="취소"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                      </svg>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <h1 className="text-2xl sm:text-3xl font-bold text-text-primary">
+                      {profileUser.nickname || '닉네임 없음'}
+                    </h1>
+                    <button
+                      onClick={() => setIsEditingNickname(true)}
+                      className="p-1.5 rounded-lg text-text-muted hover:text-accent-purple hover:bg-surface transition-all cursor-pointer"
+                      title="닉네임 수정"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                      </svg>
+                    </button>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-4 text-sm">
-                <button className="text-text-secondary hover:text-text-primary transition-colors cursor-pointer">
+                <button
+                  onClick={() => setFollowModal('followers')}
+                  className="text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                >
                   <span className="font-semibold text-text-primary">{profileUser.followers}</span> 팔로워
                 </button>
-                <button className="text-text-secondary hover:text-text-primary transition-colors cursor-pointer">
-                  <span className="font-semibold text-text-primary">{profileUser.following}</span> 팔로잉
+                <button
+                  onClick={() => setFollowModal('following')}
+                  className="text-text-secondary hover:text-text-primary transition-colors cursor-pointer"
+                >
+                  <span className="font-semibold text-text-primary">{followingCount}</span> 팔로잉
                 </button>
               </div>
             </div>
@@ -158,11 +294,41 @@ export default function ProfilePage() {
             <Card className="p-5">
               <h3 className="text-sm font-semibold text-text-muted mb-4 uppercase tracking-wider">선호하는 장르</h3>
               <div className="flex flex-wrap gap-2">
-                {(profileUser.topGenres.length > 0 ? profileUser.topGenres : mockUser.topGenres).map((genre) => (
+                {profileUser.topGenres.length > 0 ? profileUser.topGenres.map((genre) => (
                   <Badge key={genre} variant={getGenreVariant(genre)} size="md">
                     {genre}
                   </Badge>
-                ))}
+                )) : (
+                  <p className="text-xs text-text-muted">아직 선호 장르가 없습니다.</p>
+                )}
+              </div>
+            </Card>
+
+            {/* 프로필 공개 설정 */}
+            <Card className="p-5">
+              <h3 className="text-sm font-semibold text-text-muted mb-4 uppercase tracking-wider">프로필 공개 설정</h3>
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-text-primary">내 프로필 공개</p>
+                  <p className="text-xs text-text-muted mt-0.5">
+                    {profileUser.privacyProfile !== false ? '다른 사용자가 내 프로필을 볼 수 있습니다.' : '나만 내 프로필을 볼 수 있습니다.'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setPrivacyProfile(!(profileUser.privacyProfile !== false))}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-300 cursor-pointer focus:outline-none ${
+                    profileUser.privacyProfile !== false
+                      ? 'bg-gradient-to-r from-accent-purple to-accent-blue shadow-[0_0_12px_rgba(139,92,246,0.4)]'
+                      : 'bg-surface border border-border-custom'
+                  }`}
+                  title="프로필 공개 여부 전환"
+                >
+                  <span
+                    className={`inline-block h-4 w-4 rounded-full bg-white shadow-md transition-transform duration-300 ${
+                      profileUser.privacyProfile !== false ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
               </div>
             </Card>
 
@@ -223,7 +389,12 @@ export default function ProfilePage() {
 
             {/* Tab content */}
             <div className="space-y-3 stagger-children">
-              {activeTab === 'view' && mockViewRecords.map((record) => (
+              {activeTab === 'view' && viewRecords.length === 0 && (
+                <div className="text-center py-12 text-text-muted bg-surface rounded-2xl border border-border-custom">
+                  <p className="text-sm">시청 기록이 없습니다.</p>
+                </div>
+              )}
+              {activeTab === 'view' && viewRecords.map((record) => (
                 <Card key={record.id} hover className="p-4 flex items-center gap-4">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-purple/20 to-accent-blue/20 flex items-center justify-center flex-shrink-0">
                     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -232,13 +403,20 @@ export default function ProfilePage() {
                     </svg>
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-text-primary truncate">{record.webtoonTitle}</p>
-                    <p className="text-xs text-text-muted">{record.episodeNumber}화 · {record.platform}</p>
+                    <p className="text-sm font-semibold text-text-primary truncate">{record.title}</p>
+                    <p className="text-xs text-text-muted">{record.episodeNo}화 · {record.platform}</p>
                   </div>
-                  <span className="text-xs text-text-muted flex-shrink-0">{record.readDate}</span>
+                  <span className="text-xs text-text-muted flex-shrink-0">
+                    {new Date(record.readAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' })}
+                  </span>
                 </Card>
               ))}
 
+              {activeTab === 'like' && mockLikeRecords.length === 0 && (
+                <div className="text-center py-12 text-text-muted bg-surface rounded-2xl border border-border-custom">
+                  <p className="text-sm">좋아요 기록이 없습니다.</p>
+                </div>
+              )}
               {activeTab === 'like' && mockLikeRecords.map((record) => (
                 <Card key={record.id} hover className="p-4 flex items-center gap-4">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-pink/20 to-accent-purple/20 flex items-center justify-center flex-shrink-0">
@@ -254,6 +432,11 @@ export default function ProfilePage() {
                 </Card>
               ))}
 
+              {activeTab === 'comment' && mockCommentRecords.length === 0 && (
+                <div className="text-center py-12 text-text-muted bg-surface rounded-2xl border border-border-custom">
+                  <p className="text-sm">작성한 댓글이 없습니다.</p>
+                </div>
+              )}
               {activeTab === 'comment' && mockCommentRecords.map((record) => (
                 <Card key={record.id} hover className="p-4">
                   <div className="flex items-center gap-3 mb-2">
@@ -284,6 +467,106 @@ export default function ProfilePage() {
           </div>
         </div>
       </main>
+
+      {/* 팔로워 / 팔로잉 모달 */}
+      {followModal && (() => {
+        const isFollowingModal = followModal === 'following';
+        const modalUsers = isFollowingModal
+          ? mockOtherUsers.filter((u) => followingUserIds.includes(u.id))
+          : []; // 팔로워는 역방향 추적 미지원 → 빈 목록
+
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            onClick={() => setFollowModal(null)}
+          >
+            {/* 백드롭 */}
+            <div className="absolute inset-0 bg-black/70 backdrop-blur-md" />
+
+            {/* 모달 패널 */}
+            <div
+              className="relative w-full max-w-sm glass-strong rounded-3xl overflow-hidden animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* 헤더 */}
+              <div className="flex items-center justify-between px-6 py-4 border-b border-border-custom">
+                <h2 className="text-base font-bold text-text-primary">
+                  {isFollowingModal ? `팔로잉 ${followingCount}` : `팔로워 ${profileUser.followers}`}
+                </h2>
+                <button
+                  onClick={() => setFollowModal(null)}
+                  className="w-8 h-8 rounded-lg bg-surface/50 flex items-center justify-center text-text-muted hover:text-text-primary transition-colors cursor-pointer"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                    <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                  </svg>
+                </button>
+              </div>
+
+              {/* 목록 */}
+              <div className="max-h-96 overflow-y-auto px-4 py-3 space-y-2">
+                {modalUsers.length === 0 ? (
+                  <div className="text-center py-12">
+                    <div className="w-14 h-14 rounded-2xl bg-surface flex items-center justify-center mx-auto mb-3">
+                      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-text-muted">
+                        <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                      </svg>
+                    </div>
+                    <p className="text-sm text-text-muted font-medium">
+                      {isFollowingModal ? '아직 팔로우한 사용자가 없습니다.' : '아직 팔로워가 없습니다.'}
+                    </p>
+                    {isFollowingModal && (
+                      <Link
+                        href="/discover"
+                        onClick={() => setFollowModal(null)}
+                        className="inline-block mt-3 px-4 py-2 rounded-xl bg-accent-purple/10 text-accent-purple text-sm font-semibold hover:bg-accent-purple/20 transition-colors"
+                      >
+                        유저 탐색하러 가기
+                      </Link>
+                    )}
+                  </div>
+                ) : (
+                  modalUsers.map((u) => (
+                    <Link
+                      key={u.id}
+                      href={`/discover/${u.id}`}
+                      onClick={() => setFollowModal(null)}
+                      className="flex items-center gap-3 p-3 rounded-2xl hover:bg-surface/80 transition-all duration-200 group"
+                    >
+                      {/* 아바타 */}
+                      <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-accent-purple to-accent-blue flex items-center justify-center text-base font-bold text-white flex-shrink-0 overflow-hidden shadow-[0_0_12px_rgba(139,92,246,0.25)]">
+                        {u.profileImage ? (
+                          <img src={u.profileImage} alt={u.nickname} className="w-full h-full object-cover" />
+                        ) : (
+                          u.nickname.charAt(0)
+                        )}
+                      </div>
+
+                      {/* 닉네임 + 장르 */}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-bold text-text-primary truncate group-hover:text-accent-purple transition-colors">
+                          {u.nickname}
+                        </p>
+                        <p className="text-xs text-text-muted truncate">
+                          {u.topGenres.slice(0, 2).join(' · ')}
+                        </p>
+                      </div>
+
+                      {/* 화살표 */}
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" className="text-text-muted group-hover:text-accent-purple transition-colors flex-shrink-0">
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
+                    </Link>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }
