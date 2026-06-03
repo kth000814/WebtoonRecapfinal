@@ -1,7 +1,8 @@
 'use client';
 
 import React from 'react';
-
+import Link from 'next/link';
+import { useAuth } from '@/context/AuthContext';
 export default function Navbar() {
   const { user, isLoggedIn, logout } = useAuth();
 
