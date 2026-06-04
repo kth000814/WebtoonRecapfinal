@@ -6,10 +6,11 @@ import Navbar from '@/components/layout/Navbar';
 import Card from '@/components/ui/Card';
 import Badge, { getGenreVariant } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
-import { mockUser, mockOtherUsers, mockLikeRecords, mockCommentRecords } from '@/lib/mock-data';
+import { mockUser, mockOtherUsers, mockLikeRecords } from '@/lib/mock-data';
 import { isAdminAuthenticated, getAdminCatalog, AdminWebtoon } from '@/lib/admin-webtoons';
 import { getFollowingCount, getFollowedUserIds } from '@/lib/follow';
 import { getReadingHistory, ReadingRecord } from '@/lib/reading-history';
+import { Review, getReviews, upsertReview, deleteReview } from '@/lib/reviews';
 
 type TabKey = 'view' | 'like' | 'comment';
 
@@ -22,6 +23,11 @@ export default function ProfilePage() {
   const [isEditingNickname, setIsEditingNickname] = useState(false);
   const [nicknameInput, setNicknameInput] = useState('');
   const [viewRecords, setViewRecords] = useState<ReadingRecord[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  // 감상평 작성 모달
+  const [reviewModal, setReviewModal] = useState<{ titleId: string; title: string } | null>(null);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewContent, setReviewContent] = useState('');
   // 팔로워/팔로잉 모달 상태
   const [followModal, setFollowModal] = useState<'followers' | 'following' | null>(null);
   const [followingUserIds, setFollowingUserIds] = useState<string[]>([]);
@@ -45,10 +51,10 @@ export default function ProfilePage() {
     setIsAdmin(isAdminAuthenticated());
     setFollowingUserIds(getFollowedUserIds());
     const records = getReadingHistory();
-    // 최신 순 정렬
     records.sort((a, b) => new Date(b.readAt).getTime() - new Date(a.readAt).getTime());
     setViewRecords(records);
     setCatalog(getAdminCatalog());
+    setReviews(getReviews());
   }, []);
 
   const profileUser = user || mockUser;
@@ -166,10 +172,11 @@ export default function ProfilePage() {
     },
     {
       key: 'comment',
-      label: '댓글 기록',
+      label: '감상평 기록',
       icon: (
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5" />
+          <path d="M17.5 2.5a2.121 2.121 0 0 1 3 3L12 14l-4 1 1-4 7.5-7.5z" />
         </svg>
       ),
     },
@@ -510,23 +517,53 @@ export default function ProfilePage() {
                   <p className="text-sm">시청 기록이 없습니다.</p>
                 </div>
               )}
-              {activeTab === 'view' && viewRecords.map((record) => (
-                <Card key={record.id} hover className="p-4 flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-purple/20 to-accent-blue/20 flex items-center justify-center flex-shrink-0">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-semibold text-text-primary truncate">{record.title}</p>
-                    <p className="text-xs text-text-muted">{record.episodeNo}화 · {record.platform}</p>
-                  </div>
-                  <span className="text-xs text-text-muted flex-shrink-0">
-                    {new Date(record.readAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' })}
-                  </span>
-                </Card>
-              ))}
+              {activeTab === 'view' && viewRecords.map((record) => {
+                const existingReview = reviews.find((r) => r.titleId === record.titleId);
+                return (
+                  <Card key={record.id} hover className="p-4 flex items-center gap-4">
+                    <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-purple/20 to-accent-blue/20 flex items-center justify-center flex-shrink-0">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-semibold text-text-primary truncate">{record.title}</p>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <p className="text-xs text-text-muted">{record.episodeNo}화 · {record.platform}</p>
+                        {existingReview && (
+                          <div className="flex items-center gap-0.5">
+                            {[1,2,3,4,5].map((s) => (
+                              <svg key={s} width="10" height="10" viewBox="0 0 24 24"
+                                fill={s <= existingReview.rating ? '#F59E0B' : 'none'}
+                                stroke={s <= existingReview.rating ? '#F59E0B' : 'var(--text-muted)'}
+                                strokeWidth="2">
+                                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                              </svg>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <span className="text-xs text-text-muted">
+                        {new Date(record.readAt).toLocaleDateString('ko-KR', { month: 'short', day: 'numeric' })}
+                      </span>
+                      <button
+                        onClick={() => openReviewModal(record.titleId, record.title)}
+                        className={`px-2.5 py-1.5 text-xs rounded-lg transition-colors cursor-pointer ${
+                          existingReview
+                            ? 'bg-accent-orange/10 text-accent-orange hover:bg-accent-orange/20'
+                            : 'bg-accent-purple/10 text-accent-purple hover:bg-accent-purple/20'
+                        }`}
+                      >
+                        {existingReview ? '감상평 수정' : '감상평'}
+                      </button>
+                    </div>
+                  </Card>
+                );
+              })}
+
 
               {activeTab === 'like' && mockLikeRecords.length === 0 && (
                 <div className="text-center py-12 text-text-muted bg-surface rounded-2xl border border-border-custom">
@@ -548,41 +585,137 @@ export default function ProfilePage() {
                 </Card>
               ))}
 
-              {activeTab === 'comment' && mockCommentRecords.length === 0 && (
+              {activeTab === 'comment' && reviews.length === 0 && (
                 <div className="text-center py-12 text-text-muted bg-surface rounded-2xl border border-border-custom">
-                  <p className="text-sm">작성한 댓글이 없습니다.</p>
+                  <div className="w-14 h-14 rounded-2xl bg-accent-purple/10 flex items-center justify-center mx-auto mb-3">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent-purple">
+                      <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5" />
+                      <path d="M17.5 2.5a2.121 2.121 0 0 1 3 3L12 14l-4 1 1-4 7.5-7.5z" />
+                    </svg>
+                  </div>
+                  <p className="text-sm font-medium text-text-primary mb-1">아직 감상평이 없습니다</p>
+                  <p className="text-xs text-text-muted">시청 기록 탭에서 작품을 선택해 감상평을 작성해보세요</p>
                 </div>
               )}
-              {activeTab === 'comment' && mockCommentRecords.map((record) => (
-                <Card key={record.id} hover className="p-4">
-                  <div className="flex items-center gap-3 mb-2">
-                    <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-accent-cyan/20 to-accent-blue/20 flex items-center justify-center flex-shrink-0">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-                      </svg>
+              {activeTab === 'comment' && reviews.map((review) => (
+                <Card key={review.id} hover className="p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-accent-purple/20 to-accent-pink/20 flex items-center justify-center flex-shrink-0">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent-purple)" strokeWidth="2">
+                          <path d="M11 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5" />
+                          <path d="M17.5 2.5a2.121 2.121 0 0 1 3 3L12 14l-4 1 1-4 7.5-7.5z" />
+                        </svg>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-text-primary truncate">{review.title}</p>
+                        <div className="flex items-center gap-1 mt-0.5">
+                          {[1,2,3,4,5].map((s) => (
+                            <svg key={s} width="12" height="12" viewBox="0 0 24 24"
+                              fill={s <= review.rating ? '#F59E0B' : 'none'}
+                              stroke={s <= review.rating ? '#F59E0B' : 'var(--text-muted)'}
+                              strokeWidth="2">
+                              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                            </svg>
+                          ))}
+                          <span className="text-xs text-text-muted ml-1">{review.rating}/5</span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-text-primary truncate">{record.webtoonTitle}</p>
+                    <div className="flex gap-1.5 flex-shrink-0">
+                      <button
+                        onClick={() => openReviewModal(review.titleId, review.title)}
+                        className="px-2.5 py-1.5 text-xs rounded-lg bg-accent-blue/10 text-accent-blue hover:bg-accent-blue/20 transition-colors cursor-pointer"
+                      >수정</button>
+                      <button
+                        onClick={() => handleDeleteReview(review.titleId)}
+                        className="px-2.5 py-1.5 text-xs rounded-lg bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors cursor-pointer"
+                      >삭제</button>
                     </div>
-                    <span className="text-xs text-text-muted flex-shrink-0">{record.commentDate}</span>
                   </div>
-                  <p className="text-sm text-text-secondary ml-11 mb-2">{record.comment}</p>
-                  <div className="flex items-center gap-4 ml-11">
-                    <span className="text-xs text-text-muted flex items-center gap-1">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3H14z" /><path d="M7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3" /></svg>
-                      {record.likes}
-                    </span>
-                    <span className="text-xs text-text-muted flex items-center gap-1">
-                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3H10z" /><path d="M17 2h3a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-3" /></svg>
-                      {record.dislikes}
-                    </span>
-                  </div>
+                  {review.content && (
+                    <p className="mt-3 text-sm text-text-secondary leading-relaxed pl-13 ml-[52px] border-l-2 border-accent-purple/20 pl-3">
+                      {review.content}
+                    </p>
+                  )}
+                  <p className="text-xs text-text-muted mt-2 text-right">
+                    {new Date(review.updatedAt).toLocaleDateString('ko-KR', { year: 'numeric', month: 'short', day: 'numeric' })}
+                  </p>
                 </Card>
               ))}
             </div>
           </div>
         </div>
       </main>
+
+      {/* 감상평 작성/수정 모달 */}
+      {reviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setReviewModal(null)}>
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-md" />
+          <div className="relative w-full max-w-md glass-strong rounded-3xl overflow-hidden animate-scale-in" onClick={(e) => e.stopPropagation()}>
+            <div className="h-1 w-full bg-gradient-to-r from-accent-purple via-accent-blue to-accent-pink" />
+            <div className="p-6">
+              <div className="flex items-center justify-between mb-5">
+                <div>
+                  <h2 className="text-lg font-bold text-text-primary">감상평 작성</h2>
+                  <p className="text-sm text-text-muted mt-0.5 truncate max-w-[280px]">{reviewModal.title}</p>
+                </div>
+                <button onClick={() => setReviewModal(null)} className="w-8 h-8 rounded-full bg-surface flex items-center justify-center text-text-muted hover:text-text-primary transition-colors cursor-pointer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 6L6 18M6 6l12 12" /></svg>
+                </button>
+              </div>
+
+              {/* 별점 */}
+              <div className="mb-4">
+                <p className="text-xs font-medium text-text-secondary mb-2">별점</p>
+                <div className="flex gap-2">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <button
+                      key={s}
+                      onClick={() => setReviewRating(s)}
+                      className="transition-transform hover:scale-110 cursor-pointer"
+                    >
+                      <svg width="28" height="28" viewBox="0 0 24 24"
+                        fill={s <= reviewRating ? '#F59E0B' : 'none'}
+                        stroke={s <= reviewRating ? '#F59E0B' : 'var(--text-muted)'}
+                        strokeWidth="2">
+                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                      </svg>
+                    </button>
+                  ))}
+                  <span className="text-sm text-text-muted self-center ml-1">{reviewRating}/5</span>
+                </div>
+              </div>
+
+              {/* 감상평 */}
+              <div className="mb-5">
+                <p className="text-xs font-medium text-text-secondary mb-2">감상평</p>
+                <textarea
+                  value={reviewContent}
+                  onChange={(e) => setReviewContent(e.target.value)}
+                  placeholder="이 웹툰에 대한 감상을 자유롭게 적어보세요..."
+                  rows={4}
+                  className="w-full bg-surface border border-border-custom rounded-xl px-4 py-3 text-sm text-text-primary placeholder-text-muted outline-none focus:border-accent-purple/60 transition-all resize-none"
+                />
+              </div>
+
+              <div className="flex gap-3">
+                <button onClick={() => setReviewModal(null)}
+                  className="flex-1 py-2.5 rounded-xl bg-surface border border-border-custom text-sm text-text-secondary hover:text-text-primary transition-all cursor-pointer">
+                  취소
+                </button>
+                <button
+                  onClick={handleSaveReview}
+                  disabled={!reviewContent.trim()}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-accent-purple to-accent-blue text-white text-sm font-semibold hover:shadow-[0_0_20px_rgba(139,92,246,0.4)] transition-all active:scale-95 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  저장
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 팔로워 / 팔로잉 모달 */}
       {followModal && (() => {
