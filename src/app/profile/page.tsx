@@ -14,7 +14,7 @@ import { getReadingHistory, ReadingRecord } from '@/lib/reading-history';
 type TabKey = 'view' | 'like' | 'comment';
 
 export default function ProfilePage() {
-  const { user, setNickname, setProfileImage, setPrivacyProfile } = useAuth();
+  const { user, setNickname, setProfileImage, setPrivacyProfile, setTopGenres } = useAuth();
   const [followingCount, setFollowingCount] = useState(0);
   const [activeTab, setActiveTab] = useState<TabKey>('view');
   const [isAdmin, setIsAdmin] = useState(false);
@@ -24,6 +24,20 @@ export default function ProfilePage() {
   // 팔로워/팔로잉 모달 상태
   const [followModal, setFollowModal] = useState<'followers' | 'following' | null>(null);
   const [followingUserIds, setFollowingUserIds] = useState<string[]>([]);
+  const [isEditingGenres, setIsEditingGenres] = useState(false);
+  const [selectedGenres, setSelectedGenres] = useState<string[]>([]);
+
+  const AVAILABLE_GENRES = ['로맨스', '판타지', '액션', '일상', '스릴러', '개그', '무협', '스포츠', '드라마', '순정', '아포칼립스', '디스토피아', '서양', '게임'];
+
+  const handleSaveGenres = () => {
+    if (!user) {
+      alert("장르를 설정하려면 먼저 로그인해주세요.");
+      setIsEditingGenres(false);
+      return;
+    }
+    setTopGenres(selectedGenres);
+    setIsEditingGenres(false);
+  };
 
   useEffect(() => {
     setFollowingCount(getFollowingCount());
@@ -292,16 +306,81 @@ export default function ProfilePage() {
 
             {/* Top genres */}
             <Card className="p-5">
-              <h3 className="text-sm font-semibold text-text-muted mb-4 uppercase tracking-wider">선호하는 장르</h3>
-              <div className="flex flex-wrap gap-2">
-                {profileUser.topGenres.length > 0 ? profileUser.topGenres.map((genre) => (
-                  <Badge key={genre} variant={getGenreVariant(genre)} size="md">
-                    {genre}
-                  </Badge>
-                )) : (
-                  <p className="text-xs text-text-muted">아직 선호 장르가 없습니다.</p>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-sm font-semibold text-text-muted uppercase tracking-wider">선호하는 장르</h3>
+                {!isEditingGenres ? (
+                  <button 
+                    onClick={() => {
+                      setSelectedGenres(profileUser.topGenres || []);
+                      setIsEditingGenres(true);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-accent-purple/10 text-accent-purple text-xs font-bold hover:bg-accent-purple/20 transition-all cursor-pointer flex items-center gap-1"
+                  >
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
+                    </svg>
+                    편집
+                  </button>
+                ) : (
+                  <div className="flex gap-2">
+                    <button 
+                      onClick={() => setIsEditingGenres(false)}
+                      className="px-3 py-1.5 rounded-lg bg-surface border border-border-custom text-text-muted text-xs font-medium hover:text-text-primary hover:border-text-muted/30 transition-all cursor-pointer"
+                    >
+                      취소
+                    </button>
+                    <button 
+                      onClick={handleSaveGenres}
+                      className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-accent-purple to-accent-blue text-white text-xs font-bold hover:shadow-[0_0_10px_rgba(139,92,246,0.3)] transition-all cursor-pointer"
+                    >
+                      저장
+                    </button>
+                  </div>
                 )}
               </div>
+              
+              {isEditingGenres ? (
+                <div className="flex flex-wrap gap-2">
+                  {AVAILABLE_GENRES.map((genre) => {
+                    const isSelected = selectedGenres.includes(genre);
+                    return (
+                      <button
+                        key={genre}
+                        onClick={() => {
+                          if (isSelected) {
+                            setSelectedGenres(selectedGenres.filter(g => g !== genre));
+                          } else {
+                            if (selectedGenres.length >= 5) {
+                              alert('선호 장르는 최대 5개까지만 선택 가능합니다.');
+                              return;
+                            }
+                            setSelectedGenres([...selectedGenres, genre]);
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all duration-200 border cursor-pointer ${
+                          isSelected 
+                            ? 'bg-accent-purple/20 text-accent-purple border-accent-purple/50 shadow-[0_0_10px_rgba(139,92,246,0.2)]' 
+                            : 'bg-surface text-text-muted border-border-custom hover:border-accent-purple/30 hover:text-text-secondary'
+                        }`}
+                      >
+                        {genre}
+                      </button>
+                    );
+                  })}
+                  <p className="text-[10px] text-text-muted mt-2 w-full">최대 5개까지 선택 가능합니다.</p>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-2">
+                  {(profileUser.topGenres || []).length > 0 ? (profileUser.topGenres || []).map((genre) => (
+                    <Badge key={genre} variant={getGenreVariant(genre)} size="md">
+                      {genre}
+                    </Badge>
+                  )) : (
+                    <p className="text-xs text-text-muted">아직 선호 장르가 없습니다.</p>
+                  )}
+                </div>
+              )}
             </Card>
 
             {/* 프로필 공개 설정 */}

@@ -31,6 +31,7 @@ const genreColorMap: Record<string, BadgeProps['variant']> = {
   'SF': 'blue',
   '스포츠': 'cyan',
   '학원': 'pink',
+  '아포칼립스': 'orange',
 };
 
 export function getGenreVariant(genre: string): BadgeProps['variant'] {

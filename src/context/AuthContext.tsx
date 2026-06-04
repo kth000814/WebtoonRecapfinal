@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { User, mockUser } from '@/lib/mock-data';
+import { autoUpdateCatalogEpisodes } from '@/lib/admin-webtoons';
 
 interface AuthContextType {
   user: User | null;
@@ -12,6 +13,7 @@ interface AuthContextType {
   setNickname: (nickname: string) => void;
   setProfileImage: (image: string) => void;
   setPrivacyProfile: (isPublic: boolean) => void;
+  setTopGenres: (genres: string[]) => void;
   needsNickname: boolean;
 }
 
@@ -23,24 +25,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [needsNickname, setNeedsNickname] = useState(false);
 
   useEffect(() => {
-    const savedUser = localStorage.getItem('webtoon-recap-user');
+    // 1. 앱 진입 시 연재 요일이 된 웹툰들 화수 자동 업데이트
+    autoUpdateCatalogEpisodes();
+
+    // 2. 로그인 유저 복원
+    const savedUser = localStorage.getItem('webtoon-recap-current-user');
     if (savedUser) {
       let parsed = JSON.parse(savedUser);
-      // 이전 예시 통계 수치가 남아 있는 경우(팔로워 42 또는 웹툰러버 닉네임) 초기화
-      if (parsed.followers === 42 || parsed.nickname === '웹툰러버') {
-        parsed = {
-          ...parsed,
-          followers: 0,
-          following: 0,
-          completedWorks: 0,
-          readingWorks: 0,
-          totalEpisodesRead: 0,
-          topGenres: [],
-        };
-        localStorage.setItem('webtoon-recap-user', JSON.stringify(parsed));
-        // 최근 읽은 기록도 함께 초기화
-        localStorage.removeItem('webtoon_reading_history');
-      }
       setUser(parsed);
       setIsLoggedIn(true);
     }
@@ -48,11 +39,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = (email: string, password: string): boolean => {
     if (email && password) {
-      const savedUser = localStorage.getItem('webtoon-recap-user');
-      const userData = savedUser ? JSON.parse(savedUser) : { ...mockUser, email };
+      const usersRaw = localStorage.getItem('webtoon-recap-users');
+      const users: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+      
+      let userData = users.find(u => u.email === email);
+      if (!userData) {
+        return false;
+      }
+      
       setUser(userData);
       setIsLoggedIn(true);
-      localStorage.setItem('webtoon-recap-user', JSON.stringify(userData));
+      localStorage.setItem('webtoon-recap-current-user', JSON.stringify(userData));
       return true;
     }
     return false;
@@ -77,10 +74,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         privacyAge: extra.privacyAge,
         privacyGender: extra.privacyGender,
       };
+      
+      const usersRaw = localStorage.getItem('webtoon-recap-users');
+      const users: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+      users.push(newUser);
+      localStorage.setItem('webtoon-recap-users', JSON.stringify(users));
+      
       setUser(newUser);
       setIsLoggedIn(true);
       setNeedsNickname(true);
-      localStorage.setItem('webtoon-recap-user', JSON.stringify(newUser));
+      localStorage.setItem('webtoon-recap-current-user', JSON.stringify(newUser));
       return true;
     }
     return false;
@@ -89,7 +92,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = () => {
     setUser(null);
     setIsLoggedIn(false);
-    localStorage.removeItem('webtoon-recap-user');
+    localStorage.removeItem('webtoon-recap-current-user');
+  };
+
+  const updateUserInStorage = (updatedUser: User) => {
+    localStorage.setItem('webtoon-recap-current-user', JSON.stringify(updatedUser));
+    
+    const usersRaw = localStorage.getItem('webtoon-recap-users');
+    if (usersRaw) {
+      const users: User[] = JSON.parse(usersRaw);
+      const idx = users.findIndex(u => u.id === updatedUser.id);
+      if (idx !== -1) {
+        users[idx] = updatedUser;
+        localStorage.setItem('webtoon-recap-users', JSON.stringify(users));
+      }
+    }
   };
 
   const setNickname = (nickname: string) => {
@@ -97,7 +114,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const updated = { ...user, nickname };
       setUser(updated);
       setNeedsNickname(false);
-      localStorage.setItem('webtoon-recap-user', JSON.stringify(updated));
+      updateUserInStorage(updated);
     }
   };
 
@@ -105,7 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) {
       const updated = { ...user, profileImage };
       setUser(updated);
-      localStorage.setItem('webtoon-recap-user', JSON.stringify(updated));
+      updateUserInStorage(updated);
     }
   };
 
@@ -113,12 +130,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (user) {
       const updated = { ...user, privacyProfile: isPublic };
       setUser(updated);
-      localStorage.setItem('webtoon-recap-user', JSON.stringify(updated));
+      updateUserInStorage(updated);
+    }
+  };
+
+  const setTopGenres = (genres: string[]) => {
+    if (user) {
+      const updated = { ...user, topGenres: genres };
+      setUser(updated);
+      updateUserInStorage(updated);
     }
   };
 
   return (
-    <AuthContext.Provider value={{ user, isLoggedIn, login, signup, logout, setNickname, setProfileImage, setPrivacyProfile, needsNickname }}>
+    <AuthContext.Provider value={{ user, isLoggedIn, login, signup, logout, setNickname, setProfileImage, setPrivacyProfile, setTopGenres, needsNickname }}>
       {children}
     </AuthContext.Provider>
   );

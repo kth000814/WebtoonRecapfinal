@@ -24,17 +24,20 @@ export default function Navbar() {
 
           {/* Center nav links */}
           {isLoggedIn && (
-            <div className="flex items-center gap-1">
-              <Link href="/dashboard" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
+            <div className="flex items-center gap-2">
+              <Link href="/dashboard" className="px-3 py-2 text-sm font-medium text-text-secondary bg-surface/10 rounded-md hover:bg-surface/30 transition-all duration-200 border-r border-surface/30 last:border-0">
                 홈
               </Link>
-              <Link href="/recap" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
+              <Link href="/recap" className="px-3 py-2 text-sm font-medium text-text-secondary bg-surface/10 rounded-md hover:bg-surface/30 transition-all duration-200 border-r border-surface/30 last:border-0">
                 월간 리캡
               </Link>
-              <Link href="/discover" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
+              <Link href="/discover" className="px-3 py-2 text-sm font-medium text-text-secondary bg-surface/10 rounded-md hover:bg-surface/30 transition-all duration-200 border-r border-surface/30 last:border-0">
                 유저 탐색
               </Link>
-              <Link href="/profile" className="px-4 py-2 text-sm text-text-secondary hover:text-text-primary rounded-lg hover:bg-surface/50 transition-all duration-200">
+              <Link href="/admin" className="px-3 py-2 text-sm font-medium text-text-secondary bg-surface/10 rounded-md hover:bg-surface/30 transition-all duration-200 border-r border-surface/30 last:border-0">
+                웹툰 관리
+              </Link>
+              <Link href="/profile" className="px-3 py-2 text-sm font-medium text-text-secondary bg-surface/10 rounded-md hover:bg-surface/30 transition-all duration-200 border-r border-surface/30 last:border-0">
                 프로필
               </Link>
             </div>

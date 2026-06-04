@@ -113,7 +113,7 @@ export default function LoginPage() {
 
         {/* Demo hint */}
         <p className="text-center text-xs text-text-muted mt-6 animate-fade-in-up" style={{ animationDelay: '0.5s' }}>
-          💡 아무 이메일/비밀번호로 로그인할 수 있습니다 (데모)
+          💡 가입된 이메일과 비밀번호로만 로그인할 수 있습니다
         </p>
       </div>
     </div>

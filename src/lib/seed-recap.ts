@@ -6,10 +6,12 @@
 import { ReadingRecord } from '@/lib/reading-history';
 import { mockWebtoons } from '@/lib/mock-data';
 
-const STORAGE_KEY = 'webtoon_reading_history';
+import { getCurrentUserId } from './auth-util';
+
+const getStorageKey = () => `webtoon_reading_history_${getCurrentUserId()}`;
 
 /** 예시 데이터 이미 삽입 여부 플래그 키 */
-const SEEDED_KEY = 'webtoon_recap_seeded_v2';
+const getSeededKey = () => `webtoon_recap_seeded_v2_${getCurrentUserId()}`;
 
 const EXAMPLE_TITLES = mockWebtoons.slice(0, 10).map((w) => ({
   titleId: w.id,
@@ -37,7 +39,7 @@ function makeRecord(
 /** 지난 달 예시 읽기 기록 생성 */
 export function seedExampleReadingHistory(): void {
   if (typeof window === 'undefined') return;
-  if (localStorage.getItem(SEEDED_KEY)) return; // 이미 심었으면 건너뜀
+  if (localStorage.getItem(getSeededKey())) return; // 이미 심었으면 건너뜀
 
   const now = new Date();
   // 지난 달
@@ -78,11 +80,11 @@ export function seedExampleReadingHistory(): void {
 
   // 기존 기록에 병합 (중복 제거)
   const existing: ReadingRecord[] = (() => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+    try { return JSON.parse(localStorage.getItem(getStorageKey()) || '[]'); } catch { return []; }
   })();
   const existingIds = new Set(existing.map((r) => r.id));
   const merged = [...existing, ...records.filter((r) => !existingIds.has(r.id))];
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
-  localStorage.setItem(SEEDED_KEY, '1');
+  localStorage.setItem(getStorageKey(), JSON.stringify(merged));
+  localStorage.setItem(getSeededKey(), '1');
 }

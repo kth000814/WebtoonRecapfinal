@@ -1,4 +1,6 @@
-const STORAGE_KEY = 'webtoon_favorites';
+import { getCurrentUserId } from './auth-util';
+
+const getStorageKey = () => `webtoon_favorites_${getCurrentUserId()}`;
 
 /**
  * 즐겨찾기 목록 조회
@@ -6,7 +8,7 @@ const STORAGE_KEY = 'webtoon_favorites';
 export function getFavoriteIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey());
     if (!raw) return [];
     return JSON.parse(raw);
   } catch {
@@ -41,6 +43,6 @@ export function toggleFavorite(webtoonId: string): boolean {
     isNowFavorite = false;
   }
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(favorites));
+  localStorage.setItem(getStorageKey(), JSON.stringify(favorites));
   return isNowFavorite;
 }

@@ -9,7 +9,9 @@ export interface ReadingRecord {
   url: string;
 }
 
-const STORAGE_KEY = 'webtoon_reading_history';
+import { getCurrentUserId } from './auth-util';
+
+const getStorageKey = () => `webtoon_reading_history_${getCurrentUserId()}`;
 
 /** 네이버 웹툰 URL에서 titleId, no(화수) 파싱 */
 export function parseNaverWebtoonUrl(url: string): { titleId: string; no: number } | null {
@@ -35,7 +37,7 @@ export function parseNaverWebtoonUrl(url: string): { titleId: string; no: number
 export function getReadingHistory(): ReadingRecord[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(getStorageKey());
     if (!raw) return [];
     const records: ReadingRecord[] = JSON.parse(raw);
     return records.sort((a, b) => new Date(b.readAt).getTime() - new Date(a.readAt).getTime());
@@ -67,14 +69,14 @@ export function addReadingRecord(record: Omit<ReadingRecord, 'id' | 'readAt'>): 
     updated = [newRecord, ...history];
   }
 
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+  localStorage.setItem(getStorageKey(), JSON.stringify(updated));
   return newRecord;
 }
 
 /** 기록 삭제 */
 export function deleteReadingRecord(id: string): void {
   const history = getReadingHistory().filter((r) => r.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+  localStorage.setItem(getStorageKey(), JSON.stringify(history));
 }
 
 /** titleId 기준으로 가장 최근 읽은 화수 */

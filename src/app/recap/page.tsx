@@ -4,7 +4,6 @@ import React, { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
 import { getReadingHistory, ReadingRecord } from '@/lib/reading-history';
-import { seedExampleReadingHistory } from '@/lib/seed-recap';
 import { mockWebtoons } from '@/lib/mock-data';
 
 // 특정 연/월의 기록만 필터
@@ -45,7 +44,6 @@ export default function RecapPage() {
   const [viewMonth, setViewMonth] = useState(0);
 
   useEffect(() => {
-    seedExampleReadingHistory(); // 예시 데이터 자동 시딩 (최초 1회)
     const all = getReadingHistory();
     setHistory(all);
 

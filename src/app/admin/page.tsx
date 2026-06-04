@@ -4,12 +4,12 @@ import React, { useState, useEffect, useCallback } from 'react';
 import {
   adminLogin, adminLogout, isAdminAuthenticated,
   getAdminCatalog, addAdminWebtoon, updateAdminWebtoon, deleteAdminWebtoon,
-  AdminWebtoon, PLATFORMS, GENRES,
+  AdminWebtoon, PLATFORMS, GENRES, DAYS,
 } from '@/lib/admin-webtoons';
 
 const EMPTY_FORM = {
   title: '', author: '', totalEpisodes: '', platform: '네이버웹툰',
-  status: '연재중' as AdminWebtoon['status'], genres: [] as string[],
+  status: '연재중' as AdminWebtoon['status'], genres: [] as string[], updateDays: [] as string[],
 };
 
 export default function AdminPage() {
@@ -56,7 +56,7 @@ export default function AdminPage() {
 
   const openAdd = () => { setForm(EMPTY_FORM); setEditId(null); setFormError(''); setShowForm(true); };
   const openEdit = (w: AdminWebtoon) => {
-    setForm({ title: w.title, author: w.author, totalEpisodes: String(w.totalEpisodes), platform: w.platform, status: w.status, genres: w.genres });
+    setForm({ title: w.title, author: w.author, totalEpisodes: String(w.totalEpisodes), platform: w.platform, status: w.status, genres: w.genres, updateDays: w.updateDays || [] });
     setEditId(w.id); setFormError(''); setShowForm(true);
   };
 
@@ -66,13 +66,16 @@ export default function AdminPage() {
     if (!form.author.trim()) { setFormError('작가를 입력해주세요.'); return; }
     const ep = parseInt(form.totalEpisodes);
     if (isNaN(ep) || ep < 1) { setFormError('화수는 1 이상의 숫자여야 합니다.'); return; }
-    const data = { title: form.title.trim(), author: form.author.trim(), totalEpisodes: ep, platform: form.platform, status: form.status, genres: form.genres };
+    const data = { title: form.title.trim(), author: form.author.trim(), totalEpisodes: ep, platform: form.platform, status: form.status, genres: form.genres, updateDays: form.updateDays };
     if (editId) { updateAdminWebtoon(editId, data); } else { addAdminWebtoon(data); }
     refresh(); setShowForm(false);
   }, [form, editId]);
 
   const toggleGenre = (g: string) =>
-    setForm(f => ({ ...f, genres: f.genres.includes(g) ? f.genres.filter(x => x !== g) : [...f.genres, g] }));
+    setForm(f => { const current = f.genres || []; return { ...f, genres: current.includes(g) ? current.filter(x => x !== g) : [...current, g] }; });
+
+  const toggleDay = (d: string) =>
+    setForm(f => { const current = f.updateDays || []; return { ...f, updateDays: current.includes(d) ? current.filter(x => x !== d) : [...current, d] }; });
 
   const statusColor: Record<AdminWebtoon['status'], string> = {
     '연재중': 'bg-accent-green/20 text-accent-green',
@@ -188,7 +191,7 @@ export default function AdminPage() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-border-custom">
-                  {['제목', '작가', '화수', '연재상황', '플랫폼', '장르', '관리'].map(h => (
+                  {['제목', '작가', '화수', '연재상황', '플랫폼', '연재 요일', '장르', '관리'].map(h => (
                     <th key={h} className="px-4 py-3.5 text-left text-xs font-semibold text-text-muted uppercase tracking-wide">{h}</th>
                   ))}
                 </tr>
@@ -229,6 +232,13 @@ export default function AdminPage() {
                       <span className={`px-2.5 py-1 text-xs font-bold rounded-full ${statusColor[w.status]}`}>{w.status}</span>
                     </td>
                     <td className="px-4 py-3.5 text-xs text-text-muted">{w.platform}</td>
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap gap-1">
+                        {(w.updateDays && w.updateDays.length > 0) ? w.updateDays.map(d => (
+                          <span key={d} className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-accent-blue/15 text-accent-blue">{d}</span>
+                        )) : <span className="text-xs text-text-muted">-</span>}
+                      </div>
+                    </td>
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap gap-1">
                         {w.genres.slice(0, 2).map(g => (
@@ -313,8 +323,20 @@ export default function AdminPage() {
                   <div className="flex flex-wrap gap-2">
                     {GENRES.map(g => (
                       <button type="button" key={g} onClick={() => toggleGenre(g)}
-                        className={`px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer ${form.genres.includes(g) ? 'bg-accent-purple/20 border-accent-purple/50 text-accent-purple' : 'bg-surface border-border-custom text-text-muted hover:border-accent-purple/30'}`}>
+                        className={`px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer ${(form.genres || []).includes(g) ? 'bg-accent-purple/20 border-accent-purple/50 text-accent-purple' : 'bg-surface border-border-custom text-text-muted hover:border-accent-purple/30'}`}>
                         {g}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {/* 연재 요일 */}
+                <div>
+                  <label className="block text-xs font-medium text-text-secondary mb-2">연재 요일</label>
+                  <div className="flex flex-wrap gap-2">
+                    {DAYS.map(d => (
+                      <button type="button" key={d} onClick={() => toggleDay(d)}
+                        className={`px-3 py-1.5 text-xs rounded-lg border transition-all cursor-pointer ${(form.updateDays || []).includes(d) ? 'bg-accent-blue/20 border-accent-blue/50 text-accent-blue' : 'bg-surface border-border-custom text-text-muted hover:border-accent-blue/30'}`}>
+                        {d}
                       </button>
                     ))}
                   </div>

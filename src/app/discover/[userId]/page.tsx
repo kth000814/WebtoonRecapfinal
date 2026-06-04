@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Navbar from '@/components/layout/Navbar';
-import { mockOtherUsers, userWebtoonLists, UserWebtoon } from '@/lib/mock-data';
+import { User, userWebtoonLists, UserWebtoon } from '@/lib/mock-data';
 import {
   isFollowingUser,
   toggleFollowUser,
@@ -97,18 +97,24 @@ export default function UserDetailPage() {
   const router = useRouter();
   const userId = params.userId as string;
 
-  const targetUser = mockOtherUsers.find((u) => u.id === userId);
+  const [targetUser, setTargetUser] = useState<User | null>(null);
   const lists = userWebtoonLists[userId] ?? { reading: [], completed: [] };
 
   const [activeTab, setActiveTab] = useState<TabKey>('reading');
   const [isFollowing, setIsFollowing] = useState(false);
-  const [displayFollowers, setDisplayFollowers] = useState(targetUser?.followers ?? 0);
+  const [displayFollowers, setDisplayFollowers] = useState(0);
 
   useEffect(() => {
-    if (!targetUser) return;
+    // localStorage에서 실제 가입한 유저 데이터 로드
+    const usersRaw = localStorage.getItem('webtoon-recap-users');
+    const allUsers: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+    const found = allUsers.find((u) => u.id === userId) ?? null;
+    setTargetUser(found);
+
+    if (!found) return;
     setIsFollowing(isFollowingUser(userId));
-    setDisplayFollowers(getFollowerCount(userId, targetUser.followers));
-  }, [userId, targetUser]);
+    setDisplayFollowers(getFollowerCount(userId, found.followers));
+  }, [userId]);
 
   // 팔로우하지 않았거나 비공개면 접근 불가
   if (!targetUser) {

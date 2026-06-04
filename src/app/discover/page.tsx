@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import Navbar from '@/components/layout/Navbar';
-import { mockOtherUsers, User } from '@/lib/mock-data';
+import { User } from '@/lib/mock-data';
 import {
   isFollowingUser,
   toggleFollowUser,
@@ -21,13 +21,26 @@ export default function DiscoverPage() {
   const [followingIds, setFollowingIds] = useState<string[]>([]);
   // userId → 현재 표시할 팔로워 수 오버라이드
   const [followerOverrides, setFollowerOverrides] = useState<Record<string, number>>({});
+  // 실제 가입한 유저 목록 (localStorage에서 로드)
+  const [registeredUsers, setRegisteredUsers] = useState<User[]>([]);
 
   useEffect(() => {
+    // 실제 회원가입한 유저 데이터를 localStorage에서 가져오기
+    const currentUserRaw = localStorage.getItem('webtoon-recap-current-user');
+    const currentUser: User | null = currentUserRaw ? JSON.parse(currentUserRaw) : null;
+
+    const usersRaw = localStorage.getItem('webtoon-recap-users');
+    const allUsers: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+
+    // 현재 로그인한 유저는 제외
+    const otherUsers = allUsers.filter((u) => u.id !== currentUser?.id);
+    setRegisteredUsers(otherUsers);
+
     const ids = getFollowedUserIds();
     setFollowingIds(ids);
     // 저장된 팔로워 수 오버라이드 초기화
     const overrides: Record<string, number> = {};
-    mockOtherUsers.forEach((u) => {
+    otherUsers.forEach((u) => {
       overrides[u.id] = getFollowerCount(u.id, u.followers);
     });
     setFollowerOverrides(overrides);
@@ -47,13 +60,15 @@ export default function DiscoverPage() {
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return mockOtherUsers;
-    return mockOtherUsers.filter(
+    // 닉네임이 설정된 유저만 표시 (가입 완료 유저)
+    const validUsers = registeredUsers.filter((u) => u.nickname && u.nickname.trim() !== '');
+    if (!q) return validUsers;
+    return validUsers.filter(
       (u) =>
         u.nickname.toLowerCase().includes(q) ||
         u.topGenres.some((g) => g.toLowerCase().includes(q))
     );
-  }, [searchQuery]);
+  }, [searchQuery, registeredUsers]);
 
   return (
     <div className="min-h-screen bg-bg-primary">

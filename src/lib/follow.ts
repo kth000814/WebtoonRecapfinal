@@ -1,11 +1,13 @@
-const FOLLOW_KEY = 'webtoon_recap_following';
-const FOLLOWER_COUNTS_KEY = 'webtoon_recap_follower_counts';
+import { getCurrentUserId } from './auth-util';
+
+const getFollowKey = () => `webtoon_recap_following_${getCurrentUserId()}`;
+const getFollowerCountsKey = () => `webtoon_recap_follower_counts_${getCurrentUserId()}`;
 
 /** 내가 팔로우 중인 유저 ID 목록 조회 */
 export function getFollowedUserIds(): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(FOLLOW_KEY);
+    const raw = localStorage.getItem(getFollowKey());
     if (!raw) return [];
     return JSON.parse(raw) as string[];
   } catch {
@@ -32,7 +34,7 @@ export function toggleFollowUser(userId: string): boolean {
     following = true;
   }
 
-  localStorage.setItem(FOLLOW_KEY, JSON.stringify(updated));
+  localStorage.setItem(getFollowKey(), JSON.stringify(updated));
   return following;
 }
 
@@ -46,7 +48,7 @@ export function getFollowingCount(): number {
 function getFollowerCounts(): Record<string, number> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = localStorage.getItem(FOLLOWER_COUNTS_KEY);
+    const raw = localStorage.getItem(getFollowerCountsKey());
     if (!raw) return {};
     return JSON.parse(raw) as Record<string, number>;
   } catch {
@@ -55,7 +57,7 @@ function getFollowerCounts(): Record<string, number> {
 }
 
 function saveFollowerCounts(counts: Record<string, number>): void {
-  localStorage.setItem(FOLLOWER_COUNTS_KEY, JSON.stringify(counts));
+  localStorage.setItem(getFollowerCountsKey(), JSON.stringify(counts));
 }
 
 /** 특정 유저의 커스텀 팔로워 수 조회 (없으면 baseCount 사용) */

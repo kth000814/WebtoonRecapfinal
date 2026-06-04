@@ -11,7 +11,6 @@ import { mockUser } from '@/lib/mock-data';
 import { getReadingHistory, deleteReadingRecord, ReadingRecord } from '@/lib/reading-history';
 import { getAdminCatalog, AdminWebtoon } from '@/lib/admin-webtoons';
 import { getFavoriteIds, toggleFavorite } from '@/lib/favorite';
-import { seedExampleReadingHistory } from '@/lib/seed-recap';
 
 const STATUS_COLOR: Record<AdminWebtoon['status'], string> = {
   '연재중': 'bg-green-500/80',
@@ -32,11 +31,7 @@ export default function DashboardPage() {
   const profileUser = user || mockUser;
 
   useEffect(() => {
-    let history = getReadingHistory();
-    if (history.length === 0) {
-      seedExampleReadingHistory();
-      history = getReadingHistory(); // 다시 불러오기
-    }
+    const history = getReadingHistory();
     setReadingHistory(history);
     setCatalog(getAdminCatalog());
     setFavorites(getFavoriteIds());
@@ -90,41 +85,62 @@ export default function DashboardPage() {
   const uniqueTitles = new Set(readingHistory.map((r) => r.titleId)).size;
   const totalEpisodes = readingHistory.length;
 
-  // 맞춤 추천 로직 (가장 많이 읽은 장르 기반)
+  // 프로필 선호 장르
+  const userTopGenres = profileUser.topGenres || [];
+
+  // 맞춤 추천 로직 (프로필 선호 장르 우선, 없으면 읽기 기록 기반)
   const { topGenre, recommendedWebtoons } = useMemo(() => {
     if (catalog.length === 0) return { topGenre: '', recommendedWebtoons: [] };
 
-    const genreCounts: Record<string, number> = {};
-    readingHistory.forEach((r) => {
-      const w = catalog.find((cw) => cw.id === r.titleId);
-      if (w && w.genres) {
-        w.genres.forEach((g) => {
-          genreCounts[g] = (genreCounts[g] || 0) + 1;
-        });
-      }
-    });
-
     let bestGenre = '';
-    let maxCount = 0;
-    Object.entries(genreCounts).forEach(([g, c]) => {
-      if (c > maxCount) {
-        maxCount = c;
-        bestGenre = g;
-      }
-    });
 
-    // 기록이 없거나 매칭 장르가 없으면 카탈로그의 인기 장르(임의) 선택
-    if (!bestGenre) {
-      bestGenre = catalog[0]?.genres[0] || '판타지';
+    // 1순위: 프로필에서 설정한 선호 장르의 첫 번째
+    if (userTopGenres.length > 0) {
+      bestGenre = userTopGenres[0];
+    } else {
+      // 2순위: 읽기 기록 기반 가장 많이 읽은 장르
+      const genreCounts: Record<string, number> = {};
+      readingHistory.forEach((r) => {
+        const w = catalog.find((cw) => cw.id === r.titleId);
+        if (w && w.genres) {
+          w.genres.forEach((g) => {
+            genreCounts[g] = (genreCounts[g] || 0) + 1;
+          });
+        }
+      });
+
+      let maxCount = 0;
+      Object.entries(genreCounts).forEach(([g, c]) => {
+        if (c > maxCount) {
+          maxCount = c;
+          bestGenre = g;
+        }
+      });
+
+      // 3순위: 카탈로그의 첫 번째 장르
+      if (!bestGenre) {
+        bestGenre = catalog[0]?.genres[0] || '판타지';
+      }
     }
 
     const recs = catalog
       .filter((w) => w.genres.includes(bestGenre))
-      .sort(() => 0.5 - Math.random()) // 간단한 랜덤 셔플
+      .sort(() => 0.5 - Math.random())
       .slice(0, 6);
 
     return { topGenre: bestGenre, recommendedWebtoons: recs };
-  }, [catalog, readingHistory]);
+  }, [catalog, readingHistory, userTopGenres]);
+
+  // 두 번째 추천 섹션 (프로필 선호 장르의 나머지, 없으면 액션/판타지/무협)
+  const secondaryGenres = userTopGenres.length > 1 ? userTopGenres.slice(1) : ['액션', '판타지', '무협'];
+  const secondaryGenreLabel = userTopGenres.length > 1 ? secondaryGenres.join('·') : '액션·판타지·무협';
+
+  const secondaryRecommendedWebtoons = useMemo(() => {
+    return catalog
+      .filter((w) => w.genres.some((g) => secondaryGenres.includes(g)))
+      .sort(() => 0.5 - Math.random())
+      .slice(0, 6);
+  }, [catalog, secondaryGenres]);
 
   // 매달 1일 여부
   const today = new Date();
@@ -301,9 +317,9 @@ export default function DashboardPage() {
                         <span className="text-xs font-bold text-center drop-shadow-lg leading-tight">{w.title}</span>
                         <span className="text-[10px] opacity-75 mt-0.5">{w.author}</span>
                       </div>
-                      {/* 호버 장르 오버레이 */}
-                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-end">
-                        <div className="w-full p-2 translate-y-full group-hover:translate-y-0 transition-transform duration-300">
+                      {/* 호버 장르 오버레이 (위쪽) */}
+                      <div className="absolute inset-0 bg-black/0 group-hover:bg-black/40 transition-all duration-300 flex items-start">
+                        <div className="w-full p-2 pt-2 -translate-y-full group-hover:translate-y-0 transition-transform duration-300">
                           <div className="flex gap-1 flex-wrap justify-center">
                             {w.genres.slice(0, 3).map((g) => (
                               <span key={g} className="px-1.5 py-0.5 text-[10px] rounded-full bg-white/20 backdrop-blur-sm text-white font-medium">
@@ -357,10 +373,10 @@ export default function DashboardPage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 mb-12">
-          {/* ── 좌측: 맞춤 장르 추천 ── */}
-          <div className="lg:col-span-2">
+          {/* ── 좌측: 맞춤 장르 추천 및 특정 장르 추천 ── */}
+          <div className="lg:col-span-2 flex flex-col gap-8">
             {recommendedWebtoons.length > 0 && (
-              <section className="animate-fade-in-up h-full flex flex-col" style={{ animationDelay: '0.2s' }}>
+              <section className="animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
                 <div className="flex items-center justify-between mb-5">
                   <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
                     <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-yellow-400 to-accent-pink" />
@@ -371,6 +387,69 @@ export default function DashboardPage() {
                   {recommendedWebtoons.map((w) => (
                     <div
                       key={`rec-${w.id}`}
+                      className="rounded-2xl overflow-hidden cursor-pointer group hover:scale-[1.02] transition-transform duration-300 shadow-sm hover:shadow-lg"
+                      onClick={() => setSelectedWebtoon(w)}
+                    >
+                      <div className="aspect-[3/4] relative" style={{ background: w.coverGradient }}>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-white">
+                          <div className="w-14 h-14 mb-2 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" /><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+                            </svg>
+                          </div>
+                          <span className="text-xs font-bold text-center drop-shadow-lg leading-tight">{w.title}</span>
+                        </div>
+                        {/* 연재상황 */}
+                        <div className="absolute top-2 right-2">
+                          <span className={`px-2 py-0.5 text-[10px] font-bold rounded-full text-white ${STATUS_COLOR[w.status]}`}>
+                            {w.status}
+                          </span>
+                        </div>
+                        {/* 플랫폼 */}
+                        <div className="absolute top-2 left-2">
+                          <span className="px-2 py-0.5 text-[10px] font-medium rounded-full bg-black/40 text-white backdrop-blur-sm">
+                            {w.platform}
+                          </span>
+                        </div>
+                        {/* 즐겨찾기 버튼 */}
+                        <button
+                          onClick={(e) => handleToggleFavorite(e, w.id)}
+                          className="absolute bottom-2 right-2 w-8 h-8 rounded-full bg-black/40 backdrop-blur-sm flex items-center justify-center text-white hover:bg-black/60 hover:scale-110 transition-all cursor-pointer z-10"
+                        >
+                          <svg
+                            width="16" height="16" viewBox="0 0 24 24"
+                            fill={favorites.includes(w.id) ? '#EC4899' : 'none'}
+                            stroke={favorites.includes(w.id) ? '#EC4899' : 'currentColor'}
+                            strokeWidth="2"
+                          >
+                            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+                          </svg>
+                        </button>
+                      </div>
+                      {/* 하단 정보 */}
+                      <div className="bg-bg-card border border-t-0 border-border-custom rounded-b-2xl p-2.5">
+                        <h3 className="text-xs font-bold text-text-primary truncate">{w.title}</h3>
+                        <p className="text-[10px] text-text-muted mt-0.5 truncate">{w.author}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* 선호 장르 기반 추천작 */}
+            {secondaryRecommendedWebtoons.length > 0 && (
+              <section className="animate-fade-in-up" style={{ animationDelay: '0.3s' }}>
+                <div className="flex items-center justify-between mb-5">
+                  <h2 className="text-xl font-bold text-text-primary flex items-center gap-2">
+                    <span className="w-1.5 h-6 rounded-full bg-gradient-to-b from-accent-blue to-accent-green" />
+                    🔥 추천! <span className="text-accent-blue">{secondaryGenreLabel}</span>
+                  </h2>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {secondaryRecommendedWebtoons.map((w) => (
+                    <div
+                      key={`afm-${w.id}`}
                       className="rounded-2xl overflow-hidden cursor-pointer group hover:scale-[1.02] transition-transform duration-300 shadow-sm hover:shadow-lg"
                       onClick={() => setSelectedWebtoon(w)}
                     >
