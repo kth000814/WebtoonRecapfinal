@@ -94,7 +94,34 @@ export default function ProfilePage() {
     return { completedWorks, readingWorks, totalEpisodesRead };
   }, [viewRecords, catalog]);
 
+  // ── 감상평 핸들러 ──
+  const openReviewModal = (titleId: string, title: string) => {
+    const existing = reviews.find((r) => r.titleId === titleId);
+    setReviewRating(existing?.rating ?? 5);
+    setReviewContent(existing?.content ?? '');
+    setReviewModal({ titleId, title });
+  };
+
+  const handleSaveReview = () => {
+    if (!reviewModal) return;
+    if (!reviewContent.trim()) return;
+    upsertReview({
+      titleId: reviewModal.titleId,
+      title: reviewModal.title,
+      rating: reviewRating,
+      content: reviewContent.trim(),
+    });
+    setReviews(getReviews());
+    setReviewModal(null);
+  };
+
+  const handleDeleteReview = (titleId: string) => {
+    deleteReview(titleId);
+    setReviews(getReviews());
+  };
+
   useEffect(() => {
+
     if (profileUser.nickname) {
       setNicknameInput(profileUser.nickname);
     }
