@@ -7,7 +7,7 @@ import Card from '@/components/ui/Card';
 import Badge, { getGenreVariant } from '@/components/ui/Badge';
 import { useAuth } from '@/context/AuthContext';
 import { mockUser, mockOtherUsers, mockLikeRecords, mockCommentRecords } from '@/lib/mock-data';
-import { isAdminAuthenticated } from '@/lib/admin-webtoons';
+import { isAdminAuthenticated, getAdminCatalog, AdminWebtoon } from '@/lib/admin-webtoons';
 import { getFollowingCount, getFollowedUserIds } from '@/lib/follow';
 import { getReadingHistory, ReadingRecord } from '@/lib/reading-history';
 
@@ -17,6 +17,7 @@ export default function ProfilePage() {
   const { user, setNickname, setProfileImage, setPrivacyProfile, setTopGenres } = useAuth();
   const [followingCount, setFollowingCount] = useState(0);
   const [activeTab, setActiveTab] = useState<TabKey>('view');
+  const [catalog, setCatalog] = useState<AdminWebtoon[]>([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [isEditingNickname, setIsEditingNickname] = useState(false);
   const [nicknameInput, setNicknameInput] = useState('');
@@ -47,9 +48,45 @@ export default function ProfilePage() {
     // 최신 순 정렬
     records.sort((a, b) => new Date(b.readAt).getTime() - new Date(a.readAt).getTime());
     setViewRecords(records);
+    setCatalog(getAdminCatalog());
   }, []);
 
   const profileUser = user || mockUser;
+
+  // ── 읽기 기록 기반 통계 계산 ──
+  const computedStats = React.useMemo(() => {
+    const totalEpisodesRead = viewRecords.length;
+
+    // 작품별 최고 화수 계산
+    const maxEpByTitle: Record<string, number> = {};
+    for (const r of viewRecords) {
+      if (!maxEpByTitle[r.titleId] || r.episodeNo > maxEpByTitle[r.titleId]) {
+        maxEpByTitle[r.titleId] = r.episodeNo;
+      }
+    }
+
+    let completedWorks = 0;
+    let readingWorks = 0;
+
+    for (const [titleId, maxEp] of Object.entries(maxEpByTitle)) {
+      // 카탈로그에서 totalEpisodes 조회
+      const catalogItem = catalog.find(
+        (w) => w.id === titleId || w.title === titleId
+      );
+      if (catalogItem) {
+        if (catalogItem.status === '완결' && maxEp >= catalogItem.totalEpisodes) {
+          completedWorks++;
+        } else {
+          readingWorks++;
+        }
+      } else {
+        // 카탈로그에 없으면 읽는 중으로 처리
+        readingWorks++;
+      }
+    }
+
+    return { completedWorks, readingWorks, totalEpisodesRead };
+  }, [viewRecords, catalog]);
 
   useEffect(() => {
     if (profileUser.nickname) {
@@ -273,7 +310,7 @@ export default function ProfilePage() {
                     </div>
                     <span className="text-sm text-text-secondary">다 읽은 작품</span>
                   </div>
-                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-green transition-colors">{profileUser.completedWorks}</span>
+                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-green transition-colors">{computedStats.completedWorks}</span>
                 </div>
 
                 <div className="flex items-center justify-between group">
@@ -286,7 +323,7 @@ export default function ProfilePage() {
                     </div>
                     <span className="text-sm text-text-secondary">읽고있는 작품</span>
                   </div>
-                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-blue transition-colors">{profileUser.readingWorks}</span>
+                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-blue transition-colors">{computedStats.readingWorks}</span>
                 </div>
 
                 <div className="flex items-center justify-between group">
@@ -299,7 +336,7 @@ export default function ProfilePage() {
                     </div>
                     <span className="text-sm text-text-secondary">읽은 화차 수</span>
                   </div>
-                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-purple transition-colors">{profileUser.totalEpisodesRead.toLocaleString()}</span>
+                  <span className="text-lg font-bold text-text-primary group-hover:text-accent-purple transition-colors">{computedStats.totalEpisodesRead.toLocaleString()}</span>
                 </div>
               </div>
             </Card>
