@@ -39,14 +39,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = (email: string, password: string): boolean => {
     if (email && password) {
+      // 1. 이메일+비밀번호 검증
+      const credsRaw = localStorage.getItem('webtoon-recap-credentials');
+      const creds: Record<string, string> = credsRaw ? JSON.parse(credsRaw) : {};
+      if (creds[email] !== password) {
+        return false;
+      }
+
+      // 2. 사용자 정보 불러오기
       const usersRaw = localStorage.getItem('webtoon-recap-users');
       const users: User[] = usersRaw ? JSON.parse(usersRaw) : [];
-      
-      let userData = users.find(u => u.email === email);
+      const userData = users.find(u => u.email === email);
       if (!userData) {
         return false;
       }
-      
+
       setUser(userData);
       setIsLoggedIn(true);
       localStorage.setItem('webtoon-recap-current-user', JSON.stringify(userData));
@@ -57,6 +64,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signup = (email: string, password: string, extra: { age: number; gender: string; privacyAge: boolean; privacyGender: boolean }): boolean => {
     if (email && password) {
+      // 중복 이메일 체크
+      const usersRaw = localStorage.getItem('webtoon-recap-users');
+      const users: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+      if (users.find(u => u.email === email)) {
+        return false; // 이미 존재하는 이메일
+      }
+
+      // 비밀번호 저장 (이메일 → 비밀번호 매핑)
+      const credsRaw = localStorage.getItem('webtoon-recap-credentials');
+      const creds: Record<string, string> = credsRaw ? JSON.parse(credsRaw) : {};
+      creds[email] = password;
+      localStorage.setItem('webtoon-recap-credentials', JSON.stringify(creds));
+
       const newUser: User = {
         ...mockUser,
         id: `user-${Date.now()}`,
@@ -74,12 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         privacyAge: extra.privacyAge,
         privacyGender: extra.privacyGender,
       };
-      
-      const usersRaw = localStorage.getItem('webtoon-recap-users');
-      const users: User[] = usersRaw ? JSON.parse(usersRaw) : [];
+
       users.push(newUser);
       localStorage.setItem('webtoon-recap-users', JSON.stringify(users));
-      
+
       setUser(newUser);
       setIsLoggedIn(true);
       setNeedsNickname(true);
