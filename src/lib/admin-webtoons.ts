@@ -64,9 +64,68 @@ function randomGradient(): string {
   return GRADIENTS[Math.floor(Math.random() * GRADIENTS.length)];
 }
 
+// ──────────────────────────────
+// 시드 데이터 (초기 카탈로그)
+// ──────────────────────────────
+
+const SEED_WEBTOONS: Omit<AdminWebtoon, 'id' | 'coverGradient' | 'addedAt' | 'updatedAt'>[] = [
+  { title: '빌런의 순정', author: '수민', totalEpisodes: 24, status: '연재중', platform: '네이버웹툰', genres: ['로맨스'], updateDays: ['월'] },
+  { title: '좀비묵시록', author: '달아, 아쿠아콘, 경우', totalEpisodes: 125, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지', '스릴러'], updateDays: ['수'] },
+  { title: '연애리뷰', author: '송채윤, 평강, 라희', totalEpisodes: 68, status: '연재중', platform: '네이버웹툰', genres: ['로맨스'], updateDays: ['금'] },
+  { title: '검 먹는 소드마스터', author: '양명', totalEpisodes: 25, status: '연재중', platform: '네이버웹툰', genres: ['판타지', '액션'], updateDays: ['토'] },
+  { title: '우주천마 3077', author: '산하, 김대영', totalEpisodes: 91, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지', '무협'], updateDays: ['화'] },
+  { title: '어린이집 다니는 구나', author: '구나', totalEpisodes: 178, status: '연재중', platform: '네이버웹툰', genres: ['일상'], updateDays: ['수'] },
+  { title: '대공비가 체질입니다', author: 'LICO, 챰이', totalEpisodes: 45, status: '연재중', platform: '네이버웹툰', genres: ['로맨스', '판타지'], updateDays: ['목'] },
+  { title: '이혼자녀', author: '051', totalEpisodes: 19, status: '연재중', platform: '네이버웹툰', genres: ['드라마'], updateDays: ['일'] },
+  { title: '상사폭행', author: '레블 스튜디오, 이도엽', totalEpisodes: 10, status: '연재중', platform: '네이버웹툰', genres: ['액션', '드라마'], updateDays: ['월'] },
+  { title: '다정한 침입자', author: '이니', totalEpisodes: 46, status: '연재중', platform: '네이버웹툰', genres: ['로맨스'], updateDays: ['화'] },
+  { title: '몬스터와 힐링하는 s급 헌터', author: '팀 더 자크, 손이도', totalEpisodes: 45, status: '연재중', platform: '네이버웹툰', genres: ['판타지', '액션'], updateDays: ['수'] },
+  { title: '신화급 귀속 아이템을 손에 넣었다', author: '판테라, 헤스', totalEpisodes: 176, status: '연재중', platform: '네이버웹툰', genres: ['판타지', '액션', '학원'], updateDays: ['금'] },
+  { title: '잔불의 기사', author: '환댕', totalEpisodes: 241, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지'], updateDays: ['토'] },
+  { title: '영업 천재가 되었다', author: '혜림', totalEpisodes: 100, status: '연재중', platform: '네이버웹툰', genres: ['판타지'], updateDays: ['월'] },
+  { title: '변경백의 10클래스 망나니', author: '양평, 시연', totalEpisodes: 7, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지'], updateDays: ['화'] },
+  { title: '시리도록 불꽃처럼', author: '김인호', totalEpisodes: 78, status: '연재중', platform: '네이버웹툰', genres: ['무협', '액션'], updateDays: ['목'] },
+  { title: '죽여주는 변호사', author: '김정현', totalEpisodes: 27, status: '휴재', platform: '네이버웹툰', genres: ['코미디', '판타지', '액션'], updateDays: [] },
+  { title: '조선야차', author: '두엽, 지존세호, 미노', totalEpisodes: 6, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지'], updateDays: ['일'] },
+  { title: '천재 타자가 강속구를 숨김', author: '황지성, 스튜디오MW', totalEpisodes: 118, status: '연재중', platform: '네이버웹툰', genres: ['스포츠'], updateDays: ['화'] },
+  { title: '회귀한 공작가의 막내도련님은 암살자', author: '스윙뱃', totalEpisodes: 119, status: '연재중', platform: '네이버웹툰', genres: ['액션', '판타지', '학원'], updateDays: ['수'] },
+  { title: '먹는 인생 2', author: '홍끼', totalEpisodes: 50, status: '연재중', platform: '네이버웹툰', genres: ['일상'], updateDays: ['금'] },
+  { title: '파브르 in 사천당가', author: '지대공마법소년, 크라켄', totalEpisodes: 85, status: '연재중', platform: '네이버웹툰', genres: ['무협', '판타지', '액션'], updateDays: ['토'] },
+  { title: '샤워 순서 너마저...!', author: '유기', totalEpisodes: 16, status: '휴재', platform: '네이버웹툰', genres: ['드라마', '일상', '코미디'], updateDays: [] },
+  { title: '귀촌리', author: '황양', totalEpisodes: 93, status: '연재중', platform: '네이버웹툰', genres: ['스릴러', '공포'], updateDays: ['월'] },
+  { title: '소녀의 세계', author: '모랑지', totalEpisodes: 486, status: '연재중', platform: '네이버웹툰', genres: ['드라마', '학원'], updateDays: ['화'] },
+  { title: '샤MONEY즘', author: '나락', totalEpisodes: 48, status: '연재중', platform: '네이버웹툰', genres: ['판타지'], updateDays: ['수'] },
+  { title: '백수세끼', author: '치즈', totalEpisodes: 278, status: '연재중', platform: '네이버웹툰', genres: ['드라마', '로맨스'], updateDays: ['목'] },
+  { title: '똑 닮은 딸', author: '이담', totalEpisodes: 205, status: '연재중', platform: '네이버웹툰', genres: ['스릴러', '공포'], updateDays: ['금'] },
+  { title: '참교육', author: '채용택, 한가람', totalEpisodes: 244, status: '연재중', platform: '네이버웹툰', genres: ['액션', '학원'], updateDays: ['토'] },
+  { title: '아포칼립스에 집을 숨김', author: 'DD, 송지형', totalEpisodes: 102, status: '연재중', platform: '네이버웹툰', genres: ['판타지', 'SF'], updateDays: ['일'] },
+  { title: '절대검감', author: '김두루미, 티아이', totalEpisodes: 181, status: '휴재', platform: '네이버웹툰', genres: ['무협', '액션'], updateDays: [] },
+  { title: '환생천마', author: 'JP, 부겸', totalEpisodes: 117, status: '연재중', platform: '네이버웹툰', genres: ['무협', '액션'], updateDays: ['월', '목'] },
+];
+
+function seedCatalogIfEmpty(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = localStorage.getItem(ADMIN_CATALOG_KEY);
+    if (raw && JSON.parse(raw).length > 0) return; // 이미 데이터 있으면 스킵
+    const now = new Date().toISOString();
+    const seeded: AdminWebtoon[] = SEED_WEBTOONS.map((w, i) => ({
+      ...w,
+      id: `seed-${i + 1}`,
+      coverGradient: GRADIENTS[i % GRADIENTS.length],
+      addedAt: now,
+      updatedAt: now,
+    }));
+    localStorage.setItem(ADMIN_CATALOG_KEY, JSON.stringify(seeded));
+  } catch {
+    // ignore
+  }
+}
+
 export function getAdminCatalog(): AdminWebtoon[] {
   if (typeof window === 'undefined') return [];
   try {
+    seedCatalogIfEmpty(); // 빈 경우 시드 데이터 주입
     const raw = localStorage.getItem(ADMIN_CATALOG_KEY);
     if (!raw) return [];
     return JSON.parse(raw) as AdminWebtoon[];
